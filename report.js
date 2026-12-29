@@ -9,15 +9,17 @@
     return o.n ? o : null;
   }
   function news(d) { const n = Object.keys(d.qz || {}).length, w = d.qw || {}; return n || (d.news && d.news.done) ? { done: !!(d.news && d.news.done), n, first: Object.keys(d.qz || {}).filter((i) => !w[i]).length } : null; }
+  // 낱말카드와 이야기 읽기. say는 문장마다 따라 말한 기록이고, 숫자가 있으면 기기가 매긴 점수다.
+  function eng(d) { const e = d.eng; if (!e || !e.cards) return null; const L = Object.keys(e.say || {}), P = L.map((x) => e.say[x]).filter((x) => x >= 0); return { words: e.cdone ? e.cards.length : e.cards.length - e.q.length, all: e.cards.length, cdone: !!e.cdone, story: e.story, sdone: !!e.sdone, said: L.length, score: P.length ? Math.round(P.reduce((a, x) => a + x, 0) / P.length) : null }; }
   function day(st, k) {
     const d = st.s.days[k] || {}, star = d.star || {};
-    return { day: k, math: subject(d.math), english: subject(d.english), news: news(d), focus: d.focus || 0, brush: ['아침', '점심', '저녁'].filter((x) => star['brush:' + x] !== undefined).length, habits: Object.keys(d.habits || {}).map((h) => d.habits[h].name), attend: star.attend !== undefined, stars: st.starsOn(k), won: st.earnedOn(k) };
+    return { day: k, math: subject(d.math), english: subject(d.english), news: news(d), eng: eng(d), think: d.think ? { q: d.think.q, a: d.think.a, y: d.think.y } : null, focus: d.focus || 0, brush: ['아침', '점심', '저녁'].filter((x) => star['brush:' + x] !== undefined).length, habits: Object.keys(d.habits || {}).map((h) => d.habits[h].name), attend: star.attend !== undefined, stars: st.starsOn(k), won: st.earnedOn(k) };
   }
   const days = (st, m) => Object.keys(st.s.days).filter((k) => k.slice(0, 7) === m).sort().map((k) => day(st, k)), month = (st, m) => monthOf(m, days(st, m));
   function monthOf(m, days) {
-    const o = { month: m, days, study: 0, full: 0, focus: 0, attend: 0, won: 0, stars: 0, math: { n: 0, first: 0 }, english: { n: 0, first: 0 }, news: { n: 0, first: 0, days: 0 }, kinds: [], words: [] }, K = {}, W = {};
+    const o = { month: m, days, study: 0, full: 0, focus: 0, attend: 0, won: 0, stars: 0, think: 0, said: 0, stories: 0, math: { n: 0, first: 0 }, english: { n: 0, first: 0 }, news: { n: 0, first: 0, days: 0 }, kinds: [], words: [] }, K = {}, W = {};
     days.forEach((d) => {
-      if (d.math || d.english || d.news) o.study++; if (['math', 'english', 'news'].every((x) => d[x] && d[x].done)) o.full++; o.focus += d.focus; o.won += d.won; o.stars += d.stars; if (d.attend) o.attend++;
+      if (d.math || d.english || d.news || d.eng) o.study++; if (d.think) o.think++; if (d.eng) { o.said += d.eng.said; if (d.eng.sdone) o.stories++; } if (['math', 'english', 'news'].every((x) => d[x] && d[x].done)) o.full++; o.focus += d.focus; o.won += d.won; o.stars += d.stars; if (d.attend) o.attend++;
       ['math', 'english', 'news'].forEach((x) => { if (d[x]) { o[x].n += d[x].n; o[x].first += d[x].first; } }); if (d.news && d.news.done) o.news.days++;
       if (d.math) Object.keys(d.math.kinds).forEach((k) => { const z = K[k] || (K[k] = [0, 0]); z[0] += d.math.kinds[k][0]; z[1] += d.math.kinds[k][1]; });
       if (d.english) d.english.wrong.forEach((w) => { const k = w.key || w.a; W[k] = (W[k] || 0) + 1; });
@@ -28,24 +30,22 @@
   }
   // 리포트 결과로 그날 낼 문제를 정한다.
   // 수학: 최근 2주에 3문제 이상 풀고 한 번에 맞힌 비율이 70% 아래인 유형을 2개까지 더 내고, 2~7일 전에 틀린 문제와 비슷한 문제를 2개까지 다시 낸다.
-  // 영어: 틀린 낱말 4개, 문장 2개까지 다시 내고 철자가 약하면 철자 문제를 하나 늘린다.
+  // 영어: 다시 볼 때가 된 낱말과 새 낱말은 store.js의 cards가 고른다. 전에 틀린 낱말이 맨 먼저 나온다.
   function plan(st, k, shift, Eng) {
-    const M = {}, T = {}, cnt = {}, used = {}, review = [];
+    const M = {}, used = {}, review = [];
     for (let i = 1; i <= 14; i++) {
-      const d = st.s.days[shift(k, -i)]; if (!d) continue; const m = subject(d.math), e = subject(d.english);
-      [[m, M], [e, T]].forEach((x) => { if (x[0]) Object.keys(x[0].kinds).forEach((n) => { const z = x[1][n] || (x[1][n] = [0, 0]); z[0] += x[0].kinds[n][0]; z[1] += x[0].kinds[n][1]; }); });
-      if (e) e.wrong.forEach((w) => { cnt[w.key] = (cnt[w.key] || 0) + 1; }); ((d.math && d.math.again) || []).forEach((x) => { used[x] = 1; });
+      const d = st.s.days[shift(k, -i)]; if (!d) continue; const m = subject(d.math);
+      if (m) Object.keys(m.kinds).forEach((n) => { const z = M[n] || (M[n] = [0, 0]); z[0] += m.kinds[n][0]; z[1] += m.kinds[n][1]; }); ((d.math && d.math.again) || []).forEach((x) => { used[x] = 1; });
     }
     const low = (o) => Object.keys(o).map((n) => ({ k: n, n: o[n][1], rate: pct(o[n][0], o[n][1]) })).filter((x) => x.n >= 3 && x.rate < 70).sort((a, b) => a.rate - b.rate || b.n - a.n);
     for (let i = 7; i >= 2 && review.length < 2; i--) { const from = shift(k, -i), m = subject((st.s.days[from] || {}).math); if (m) m.wrong.forEach((w, j) => { const id = from + '|' + j; if (review.length < 2 && !used[id]) review.push({ id, from, k: w.k, lv: w.lv || 2, q: w.q }); }); }
-    const weak = Object.keys(st.s.weak).filter((x) => st.s.weak[x] > 0).sort((a, b) => st.s.weak[b] - st.s.weak[a] || (cnt[b] || 0) - (cnt[a] || 0) || (a < b ? -1 : 1)), W = {}, S = {}; Eng.words.forEach((w) => { W[w.en] = 1; }); Eng.sents.forEach((x) => { S[x.a] = 1; });
-    const words = weak.filter((x) => W[x]).slice(0, 4), sents = weak.filter((x) => S[x] && !words.includes(x)).slice(0, 2);
-    return { weak: low(M).slice(0, 2), review, words, sents, spell: low(T).filter((x) => x.k === '철자')[0] || null };
+    const V = st.s.vocab, C = st.cards(k, Eng.words);
+    return { weak: low(M).slice(0, 2), review, words: C.filter((x) => V[x] && V[x].w), old: C.filter((x) => V[x] && !V[x].w), fresh: C.filter((x) => !V[x]) };
   }
   // 관리 화면에 보여 줄 다음 출제 계획. 오늘 것을 이미 시작했으면 내일 것을 계산한다.
   function next(st, U, Eng) {
-    const t = U.dayKey(), D = st.s.days[t] || {}, tm = U.shift(t, 1), dm = !!D.math, de = !!D.english, a = plan(st, dm ? tm : t, U.shift, Eng), b = plan(st, de ? tm : t, U.shift, Eng);
-    return { dm, de, pm: { weak: a.weak, review: a.review.map((x) => ({ from: x.from, k: x.k })) }, pe: { words: b.words, sents: b.sents, spell: b.spell } };
+    const t = U.dayKey(), D = st.s.days[t] || {}, tm = U.shift(t, 1), dm = !!D.math, de = !!(D.eng || D.english), V = st.s.vocab, a = plan(st, dm ? tm : t, U.shift, Eng), b = plan(st, de ? tm : t, U.shift, Eng);
+    return { dm, de, pm: { weak: a.weak, review: a.review.map((x) => ({ from: x.from, k: x.k })) }, pe: { words: b.words, fresh: b.fresh, old: b.old, seen: Object.keys(V).length, known: Object.keys(V).filter((x) => V[x].b >= 4).length, total: Eng.words.length } };
   }
   // 어제보다 오래된 날의 문제 목록을 요약으로 바꾼다.
   function compact(st, today, shift) {

@@ -57,14 +57,13 @@
   function setup(t) {
     if (wide() && Cfg.db && !link) {
       if (!pairKey) { pairKey = Link.newKey(); pairT = Date.now(); }
-      app.innerHTML = `<main class="mid pc"><img src="think.webp" alt=""><h1>휴대폰으로 이 QR을 비춰 주세요</h1><p>패드와 이미 연결한 휴대폰이어야 해요. 휴대폰에서 ‘이 PC 연결’을 누르면 여기가 열려요.</p><div class="qr">${QR.svg(location.origin + location.pathname + '#pair=' + pairKey)}</div><details><summary>연결 주소로 들어가기</summary><input id="code" placeholder="연결 주소 붙여 넣기" autocomplete="off"><button class="pri" data-a="paste">연결하기</button></details></main>`; return;
+      app.innerHTML = `<main class="mid pc"><img src="think.webp" alt=""><h1>휴대폰으로 이 QR을 비춰 주세요</h1><p>패드와 이미 연결한 휴대폰이어야 해요. 휴대폰에서 ‘연결’을 누르면 여기가 열려요.</p><div class="qr">${QR.svg(location.origin + location.pathname + '#pair=' + pairKey)}</div><details><summary>연결 주소로 들어가기</summary><input id="code" placeholder="연결 주소 붙여 넣기" autocomplete="off"><button class="pri" data-a="paste">연결하기</button></details></main>`; return;
     }
     app.innerHTML = `<main class="mid"><img src="think.webp" alt=""><h1>${t || '패드와 연결해 주세요'}</h1><p>패드의 관리자 모드에서 ‘패드·용돈 관리’를 열고 ‘휴대폰·PC 연결’의 QR을 휴대폰 카메라로 비춰 주세요.</p><input id="code" placeholder="연결 주소를 붙여 넣어도 돼요" autocomplete="off"><button class="pri" data-a="paste">연결하기</button>${link ? '<button class="quiet" data-a="forget">이 기기에서 연결 지우기</button>' : ''}</main>`;
   }
   async function pairWait() {
     if (link || !pairKey || !Cfg.db) return; if (Date.now() - pairT > 600000) { pairKey = ''; return setup(); }
-    const l = { db: Cfg.db, k: pairKey };
-    try { const t = await Link.call(l, '/state'); if (t === null) return; const g = await Link.open(l.k, 'pair', t); if (link || !Link.validDb(g.db) || !Link.validKey(g.k)) return; pairKey = ''; await Link.call(l, '', 'DELETE').catch(() => {}); use({ db: g.db, k: g.k }); } catch (e) { /* 다음에 다시 본다 */ }
+    try { const g = await Link.take(Cfg.db, pairKey); if (!g || link) return; pairKey = ''; use(g); } catch (e) { /* 다음에 다시 본다 */ }
   }
   function use(l) { link = l; out = {}; data = null; net = ''; reps = {}; err = {}; put('link', l); put('out', out); render(); load(); }
   function okTab() {
@@ -76,7 +75,7 @@
   }
   const repTab = () => `<section class="card rep">${Admin.report({ view, today: today(), shift, days: (m) => (reps[m] ? reps[m].d : null), level: (k) => (data.skill || {})[k], next: data.next })}</section>`;
   function setTab() {
-    const w = out.settings, S = w ? w.set : data.set; return `<section class="card set">${Admin.form(S)}<p id="serr" class="err"></p>${w ? '<p class="wait">설정을 보냈어요. 패드가 켜져 있으면 곧 저장돼요.</p>' : note ? `<p class="wait">${note}</p>` : ''}<button class="pri save" data-a="saveset" ${w ? 'disabled' : ''}>설정 저장</button><p class="note">잠금 풀기, 비밀번호, 와이파이, 용돈 직접 넣기, 백업은 패드에서만 할 수 있어요.</p></section><button class="quiet" data-a="forget">이 기기에서 연결 지우기</button>`;
+    const w = out.settings, S = w ? w.set : data.set, bk = Math.max.apply(null, [0].concat(Object.keys(data.baks || {}).map((x) => data.baks[x]))); return `<section class="card set">${Admin.form(S)}<p id="serr" class="err"></p>${w ? '<p class="wait">설정을 보냈어요. 패드가 켜져 있으면 곧 저장돼요.</p>' : note ? `<p class="wait">${note}</p>` : ''}<button class="pri save" data-a="saveset" ${w ? 'disabled' : ''}>설정 저장</button><p class="note">잠금 풀기, 비밀번호, 와이파이, 용돈 직접 넣기, 기록 되돌리기는 패드에서만 할 수 있어요.</p></section><section class="card"><h2>기록 백업</h2><p>${bk ? `마지막 백업 ${ago(bk)}` : '아직 백업이 없어요.'}</p><p class="note">패드 기록을 잠근 채로 일주일 치 보관해요. 패드를 초기화하면 새 패드의 첫 화면에서 ‘전에 쓰던 기록 불러오기’를 누르고, 연결된 이 휴대폰으로 QR을 비추면 돼요. 연결된 기기가 하나도 없으면 되찾을 수 없으니 휴대폰과 PC 둘 다 연결해 두세요.</p></section><button class="quiet" data-a="forget">이 기기에서 연결 지우기</button>`;
   }
   function render() {
     if (!link) return setup(); if (net === 'key') return setup('열쇠가 맞지 않아요'); if (net === 'empty') return setup('연결이 끊어졌어요');
@@ -91,7 +90,7 @@
     tab(b) { tab = b.dataset.v; dirty = false; note = ''; render(); window.scrollTo(0, 0); load(); }, rtabs: rep('rtabs'), rmove: rep('rmove'), rpick: rep('rpick'),
     mathmin(b) { dirty = true; b.parentNode.querySelectorAll('button').forEach((x) => { x.className = x === b ? 'on' : ''; }); },
     saveset() { const x = Admin.read(val, data.set); if (x.err) { $('#serr').textContent = x.err; return; } x.n.mathMin = Number(($('[data-a=mathmin].on') || { dataset: { v: 2 } }).dataset.v); dirty = false; note = ''; send('settings', 'set', { set: x.n }); },
-    async pairok() { const k = asked; layer.innerHTML = ''; const back = () => history.replaceState(null, '', Link.url(location.pathname, link)); try { await Link.call({ db: link.db, k }, '/state', 'PUT', await Link.seal(k, 'pair', { db: link.db, k: link.k })); back(); say('PC를 연결했어요', 'PC 화면이 곧 바뀌어요.'); } catch (e) { say('연결하지 못했어요', '인터넷을 확인하고 QR을 다시 비춰 주세요.'); } },
+    async pairok() { const k = asked; layer.innerHTML = ''; const back = () => history.replaceState(null, '', Link.url(location.pathname, link)); try { await Link.call({ db: link.db, k }, '/state', 'PUT', await Link.seal(k, 'pair', { db: link.db, k: link.k })); back(); say('연결했어요', 'QR이 떠 있던 화면이 곧 바뀌어요.'); } catch (e) { say('연결하지 못했어요', '인터넷을 확인하고 QR을 다시 비춰 주세요.'); } },
     chk(b) { const id = b.dataset.id; (chk[id] = chk[id] || {})[b.dataset.n] = !!b.dataset.z; delete amt[id]; delete err[id]; render(); },
     step(b) { const i = $('#v_' + b.dataset.id), r = req(b.dataset.id), v = Math.max(100, Math.min(r.left, (Number(i.value) || 0) + Number(b.dataset.v))); amt[r.id] = i.value = v; },
     yes(b) { const r = req(b.dataset.id), v = Number($('#v_' + r.id).value); if (!Number.isInteger(v) || v <= 0) { err[r.id] = '금액을 숫자로 적어 주세요.'; return render(); } if (v > r.left) { err[r.id] = `이날은 ${won(r.left)}까지 줄 수 있어요.`; return render(); } delete amt[r.id]; const c = chk[r.id]; send(r.id, 'approve', { amount: v, no: r.items.map((_, i) => i).filter((i) => !c[i]) }); },
@@ -108,5 +107,5 @@
   window.addEventListener('hashchange', () => { if (Link.parse(location.hash) || pairOf(location.hash)) location.reload(); });
   const say = (t, p) => { layer.innerHTML = `<div class="shade"><div class="sheet"><h2>${t}</h2><p>${p}</p><div class="act"><button class="pri" data-a="close">확인</button></div></div></div>`; };
   render(); load(); setInterval(() => { if (!document.hidden) load(); }, 15000); setInterval(() => { if (!document.hidden) pairWait(); }, 3000);
-  if (asked) { if (link) layer.innerHTML = '<div class="shade"><div class="sheet"><h2>이 PC를 연결할까요?</h2><p>지금 앞에 있는 PC의 QR을 직접 비춘 경우에만 눌러 주세요. 연결한 PC에서는 결재와 설정까지 할 수 있어요.</p><div class="act"><button data-a="close">취소</button><button class="pri" data-a="pairok">이 PC 연결</button></div></div></div>'; else say('먼저 휴대폰을 연결해 주세요', '패드의 QR을 이 휴대폰으로 비춘 다음, PC의 QR을 다시 비춰 주세요.'); }
+  if (asked) { if (link) layer.innerHTML = '<div class="shade"><div class="sheet"><h2>이 기기를 연결할까요?</h2><p>지금 앞에 있는 PC나 패드의 QR을 직접 비춘 경우에만 눌러 주세요. 연결한 기기에서는 결재와 설정, 기록 되찾기까지 할 수 있어요.</p><div class="act"><button data-a="close">취소</button><button class="pri" data-a="pairok">연결</button></div></div></div>'; else say('먼저 휴대폰을 연결해 주세요', '패드의 QR을 이 휴대폰으로 비춘 다음, QR을 다시 비춰 주세요.'); }
 })();

@@ -19,6 +19,13 @@
       let timer = null; if (root.AbortController) { const a = new AbortController(); o.signal = a.signal; timer = setTimeout(() => a.abort(), 12000); }
       try { const r = await fetch(`${l.db}/rooms/${await Link.room(l.k)}${path}.json`, o); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); } finally { clearTimeout(timer); }
     },
+    // 다른 기기가 띄운 QR(일회용 암호)로 넘어온 열쇠를 받는다. 아직 없으면 null.
+    async take(db, k) { const l = { db, k }, t = await Link.call(l, '/state'); if (t === null) return null; const g = await Link.open(k, 'pair', t); if (!Link.validDb(g.db) || !Link.validKey(g.k)) return null; await Link.call(l, '', 'DELETE').catch(() => {}); return { db: g.db, k: g.k }; },
+    // 백업은 줄여서(gzip) 잠근다. 아이 이름과 열쇠, 신문 사본은 넣지 않는다.
+    async zip(o) { const r = new Response(new Response(te.encode(JSON.stringify(o))).body.pipeThrough(new CompressionStream('gzip'))); return b64(new Uint8Array(await r.arrayBuffer())); },
+    async unzip(t) { return JSON.parse(await new Response(new Response(un(t)).body.pipeThrough(new DecompressionStream('gzip'))).text()); },
+    pack: (s) => Object.assign({}, s, { link: undefined, seen: undefined, newsCache: undefined, brush: undefined, focus: undefined, baks: undefined, profile: Object.assign({}, s.profile, { name: '' }) }),
+    good: (n) => !!(n && [1, 2].includes(n.v) && Array.isArray(n.ledger) && n.settings && n.days && typeof n.days === 'object'),
     hash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
     url: (parent, l) => `${parent}#d=${encodeURIComponent(l.db)}&k=${l.k}`,
     parse(t) { const h = String(t || ''), p = {}; h.slice(h.indexOf('#') + 1).trim().split('&').forEach((x) => { const i = x.indexOf('='); if (i > 0) { try { p[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)); } catch (e) { /* 잘못된 글자 */ } } }); return Link.validDb(p.d) && Link.validKey(p.k) ? { db: p.d, k: p.k } : null; },
@@ -28,7 +35,7 @@
       const s = st.s, k = U.dayKey(), days = [];
       for (let i = 0; i < 7; i++) { const d = U.shift(k, -i), x = s.days[d] || {}, star = x.star || {}, ok = (n) => !!(x[n] && x[n].done); days.push({ day: d, attend: star.attend !== undefined, news: ok('news'), math: ok('math'), english: ok('english'), brush: ['아침', '점심', '저녁'].filter((n) => star['brush:' + n] !== undefined).length }); }
       const wait = s.requests.filter((r) => r.status === 'pending'), old = s.requests.filter((r) => r.status !== 'pending').slice(-15);
-      return { v: 2, days, set: s.settings, skill: Object.keys(s.skill).reduce((o, x) => { o[x] = s.skill[x].level; return o; }, {}), next: root.Report.next(st, U, root.Eng), reps: Object.assign({}, (s.link || {}).rep), reqs: old.concat(wait).map((r) => { const o = { id: r.id, type: r.type, day: r.day || U.dayKey(new Date(r.ts)), amount: r.amount, memo: r.memo || '', status: r.status }; if (r.items) o.items = r.items.map((i) => Object.assign({ icon: i.icon, name: i.name, price: i.price }, i.no ? { no: 1 } : {})); if (r.paid) o.paid = r.paid; if (r.why) o.why = r.why; if (r.type === 'earn' && r.status === 'pending') o.left = st.room(r.day); return o; }), acks: seen || {} };
+      return { v: 2, days, set: s.settings, skill: Object.keys(s.skill).reduce((o, x) => { o[x] = s.skill[x].level; return o; }, {}), next: root.Report.next(st, U, root.Eng), reps: Object.assign({}, (s.link || {}).rep), baks: Object.assign({}, s.baks), reqs: old.concat(wait).map((r) => { const o = { id: r.id, type: r.type, day: r.day || U.dayKey(new Date(r.ts)), amount: r.amount, memo: r.memo || '', status: r.status }; if (r.items) o.items = r.items.map((i) => Object.assign({ icon: i.icon, name: i.name, price: i.price }, i.no ? { no: 1 } : {})); if (r.paid) o.paid = r.paid; if (r.why) o.why = r.why; if (r.type === 'earn' && r.status === 'pending') o.left = st.room(r.day); return o; }), acks: seen || {} };
     },
     // 부모 결재를 통장 규칙에 그대로 넣는다. 한도와 중복 검사는 store.js가 한다.
     apply(st, c) {
