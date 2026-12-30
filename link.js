@@ -24,7 +24,7 @@
     // 백업은 줄여서(gzip) 잠근다. 아이 이름과 열쇠, 신문 사본은 넣지 않는다.
     async zip(o) { const r = new Response(new Response(te.encode(JSON.stringify(o))).body.pipeThrough(new CompressionStream('gzip'))); return b64(new Uint8Array(await r.arrayBuffer())); },
     async unzip(t) { return JSON.parse(await new Response(new Response(un(t)).body.pipeThrough(new DecompressionStream('gzip'))).text()); },
-    pack: (s) => Object.assign({}, s, { link: undefined, seen: undefined, newsCache: undefined, brush: undefined, focus: undefined, gt: undefined, baks: undefined, profile: Object.assign({}, s.profile, { name: '' }) }),
+    pack: (s) => Object.assign({}, s, { link: undefined, seen: undefined, newsCache: undefined, brush: undefined, focus: undefined, gt: undefined, more: undefined, baks: undefined, profile: Object.assign({}, s.profile, { name: '' }) }),
     good: (n) => !!(n && [1, 2].includes(n.v) && Array.isArray(n.ledger) && n.settings && n.days && typeof n.days === 'object'),
     hash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
     url: (parent, l) => `${parent}#d=${encodeURIComponent(l.db)}&k=${l.k}`,
@@ -33,7 +33,7 @@
     // 패드가 내보내는 소식. 달마다의 학습 리포트는 sync.js가 따로 올린다. 아이 이름과 통장 잔액은 어디에도 넣지 않는다.
     snapshot(st, U, seen) {
       const s = st.s, k = U.dayKey(), days = [];
-      for (let i = 0; i < 7; i++) { const d = U.shift(k, -i), x = s.days[d] || {}, star = x.star || {}, ok = (n) => !!(x[n] && x[n].done); days.push({ day: d, attend: star.attend !== undefined, news: ok('news'), math: st.mathOk(d), calc: ok('calc'), deep: ok('math'), english: ok('english'), hist: ok('hist'), sci: ok('sci'), diary: ok('diary'), pen: ok('pen'), rt: ['am', 'pm'].filter((w) => x.rt && x.rt[w] && x.rt[w].done).length, brush: ['아침', '점심', '저녁'].filter((n) => star['brush:' + n] !== undefined).length }); }
+      for (let i = 0; i < 7; i++) { const d = U.shift(k, -i), x = s.days[d] || {}, star = x.star || {}, ok = (n) => !!(x[n] && x[n].done); days.push({ day: d, attend: star.attend !== undefined, news: ok('news'), math: st.mathOk(d), calc: ok('calc'), deep: ok('math'), english: ok('english'), hist: ok('hist'), sci: ok('sci'), diary: ok('diary'), pen: ok('pen'), code: ok('code'), rt: ['am', 'pm'].filter((w) => x.rt && x.rt[w] && x.rt[w].done).length, brush: ['아침', '점심', '저녁'].filter((n) => star['brush:' + n] !== undefined).length }); }
       const wait = s.requests.filter((r) => r.status === 'pending'), old = s.requests.filter((r) => r.status !== 'pending').slice(-15);
       return { v: 2, days, set: s.settings, skill: Object.keys(s.skill).reduce((o, x) => { o[x] = s.skill[x].level; return o; }, {}), next: root.Report.next(st, U, root.Eng, root.Kor, root.Hist, root.Sci), reps: Object.assign({}, (s.link || {}).rep), baks: Object.assign({}, s.baks), reqs: old.concat(wait).map((r) => { const o = { id: r.id, type: r.type, day: r.day || U.dayKey(new Date(r.ts)), amount: r.amount, memo: r.memo || '', status: r.status }; if (r.icon) o.icon = r.icon; if (r.min) o.min = r.min; if (r.tick) o.tick = 1; if (r.items) o.items = r.items.map((i) => Object.assign({ icon: i.icon, name: i.name, price: i.price }, i.no ? { no: 1 } : {})); if (r.paid) o.paid = r.paid; if (r.why) o.why = r.why; if (r.type === 'earn' && r.status === 'pending') o.left = st.room(r.day); return o; }), acks: seen || {} };
     },
