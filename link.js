@@ -30,16 +30,19 @@
     url: (parent, l) => `${parent}#d=${encodeURIComponent(l.db)}&k=${l.k}`,
     parse(t) { const h = String(t || ''), p = {}; h.slice(h.indexOf('#') + 1).trim().split('&').forEach((x) => { const i = x.indexOf('='); if (i > 0) { try { p[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)); } catch (e) { /* 잘못된 글자 */ } } }); return Link.validDb(p.d) && Link.validKey(p.k) ? { db: p.d, k: p.k } : null; },
 
-    // 패드가 내보내는 소식. 달마다의 학습 리포트는 sync.js가 따로 올린다. 아이 이름과 통장 잔액은 어디에도 넣지 않는다.
+    // 패드가 내보내는 소식. 달마다의 학습 리포트는 sync.js가 따로 올린다. 아이 이름은 어디에도 넣지 않는다. 용돈기입장은 최근 60줄과 달마다의 합계를 보낸다.
     snapshot(st, U, seen) {
       const s = st.s, k = U.dayKey(), days = [];
       for (let i = 0; i < 7; i++) { const d = U.shift(k, -i), x = s.days[d] || {}, star = x.star || {}, ok = (n) => !!(x[n] && x[n].done); days.push({ day: d, attend: star.attend !== undefined, news: ok('news'), math: st.mathOk(d), calc: ok('calc'), deep: ok('math'), english: ok('english'), hist: ok('hist'), sci: ok('sci'), diary: ok('diary'), pen: ok('pen'), code: ok('code'), rt: ['am', 'pm'].filter((w) => x.rt && x.rt[w] && x.rt[w].done).length, brush: ['아침', '점심', '저녁'].filter((n) => star['brush:' + n] !== undefined).length }); }
       const wait = s.requests.filter((r) => r.status === 'pending'), old = s.requests.filter((r) => r.status !== 'pending').slice(-15);
-      return { v: 2, days, set: s.settings, skill: Object.keys(s.skill).reduce((o, x) => { o[x] = s.skill[x].level; return o; }, {}), next: root.Report.next(st, U, root.Eng, root.Kor, root.Hist, root.Sci), reps: Object.assign({}, (s.link || {}).rep), baks: Object.assign({}, s.baks), reqs: old.concat(wait).map((r) => { const o = { id: r.id, type: r.type, day: r.day || U.dayKey(new Date(r.ts)), amount: r.amount, memo: r.memo || '', status: r.status }; if (r.icon) o.icon = r.icon; if (r.min) o.min = r.min; if (r.tick) o.tick = 1; if (r.items) o.items = r.items.map((i) => Object.assign({ icon: i.icon, name: i.name, price: i.price }, i.no ? { no: 1 } : {})); if (r.paid) o.paid = r.paid; if (r.why) o.why = r.why; if (r.type === 'earn' && r.status === 'pending') o.left = st.room(r.day); return o; }), acks: seen || {} };
+      const M = st.money(), sums = {}; M.forEach((x) => { const o = sums[x.day.slice(0, 7)] = sums[x.day.slice(0, 7)] || { in: 0, out: 0 }; if (x.amount > 0) o.in += x.amount; else o.out -= x.amount; }); Object.keys(sums).sort().slice(0, -12).forEach((m) => delete sums[m]);
+      const money = { bank: st.balance(), purse: st.purse(), sums, rows: M.slice(-60).map((x) => ({ day: x.day, amount: x.amount, memo: x.memo, cat: x.cat, left: x.left })) };
+      return { v: 2, days, money, set: s.settings, skill: Object.keys(s.skill).reduce((o, x) => { o[x] = s.skill[x].level; return o; }, {}), next: root.Report.next(st, U, root.Eng, root.Kor, root.Hist, root.Sci), reps: Object.assign({}, (s.link || {}).rep), baks: Object.assign({}, s.baks), reqs: old.concat(wait).map((r) => { const o = { id: r.id, type: r.type, day: r.day || U.dayKey(new Date(r.ts)), amount: r.amount, memo: r.memo || '', status: r.status }; if (r.icon) o.icon = r.icon; if (r.min) o.min = r.min; if (r.tick) o.tick = 1; if (r.items) o.items = r.items.map((i) => Object.assign({ icon: i.icon, name: i.name, price: i.price }, i.no ? { no: 1 } : {})); if (r.paid) o.paid = r.paid; if (r.why) o.why = r.why; if (r.type === 'earn' && r.status === 'pending') o.left = st.room(r.day); return o; }), acks: seen || {} };
     },
     // 부모 결재를 통장 규칙에 그대로 넣는다. 한도와 중복 검사는 store.js가 한다.
     apply(st, c) {
       if (c && c.req === 'settings') { const n = c.a === 'set' && root.Admin.clean(c.set, st.s.settings); if (!n) return 'bad'; Object.assign(st.s.settings, n); return 'ok'; }
+      if (c && c.a === 'give') return st.give(c.req, c.amount, c.memo);
       const r = c && st.s.requests.filter((x) => x.id === c.req)[0]; if (!r || r.status !== 'pending') return 'bad';
       if (c.a === 'approve' && r.type === 'earn') return Array.isArray(c.no) && Number.isInteger(c.amount) ? st.approve(r.id, c.amount, c.no) : 'bad';
       if (c.a === 'pay' && r.type === 'gift') return st.giftOk(r.id) ? 'ok' : 'bad';
